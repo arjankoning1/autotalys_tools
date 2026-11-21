@@ -3523,7 +3523,7 @@ echo "  # E.1 FUDGE"
 #
     if [ $fudge -eq 1 ] ; then
       require_exe "$autofudge"
-      if ! "$autofudge" -file "$filename"; then
+      if ! "$autofudge" -file "$filename" -bad -cov; then
         die "FUDGE crashes"
       fi
       mv fudge.out $filename.fudge
