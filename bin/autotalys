@@ -2,7 +2,7 @@
 #
 #
 echo
-echo "       Autotalys-2.25 (Version November 8 2026) (C) Copyright 2026 Arjan Koning All Rights Reserved"
+echo "       Autotalys-2.26 (Version December 1 2026) (C) Copyright 2026 Arjan Koning All Rights Reserved"
 echo
 echo $0 $@
 echo
@@ -457,6 +457,9 @@ if [ $# -eq 0 ] ; then
   echo "       -[no]fudge "
   echo "                   Check ENDF-6 file with FUDGE system [default: -fudge]"
   echo
+  echo "       -[no]kika "
+  echo "                   Check ENDF-6 file with Kika system [default: -kika]"
+  echo
   echo "       -[no]njoy "
   echo "                 Produce ACE file with NJOY [default: -njoy]"
   echo
@@ -612,6 +615,7 @@ tarwork=0
 bnl=1
 prepro=1
 fudge=1
+kika=1
 njoy=1
 purr=0
 mcnp=0
@@ -800,6 +804,8 @@ while [ $# -ge 1 ] ; do
     -noprepro)  prepro=0;shift;;
     -fudge)  fudge=1;shift;;
     -nofudge)  fudge=0;shift;;
+    -kika)  kika=1;shift;;
+    -nokika)  kika=0;shift;;
     -njoy)  njoy=1;shift;;
     -nonjoy)  njoy=0;shift;;
     -purr)  purr=1;shift;;
@@ -945,6 +951,7 @@ if [ $endf -eq 0 ] ; then
   bnl=0
   prepro=0
   fudge=0
+  kika=0
   mcnp=0
   openmc=0
   njoy=0
@@ -1118,6 +1125,7 @@ echo "    Offset for random counter:                 -offset " $offset
 echo "  Run BNL checking codes:                  -bnl/-nobnl " $bnl
 echo "  Run PREPRO:                        -prepro/-noprepro " $prepro
 echo "  Run FUDGE:                           -fudge/-nofudge " $fudge
+echo "  Run KIKA:                              -kika/-nokika " $kika
 echo "  Run NJOY:                              -njoy/-nonjoy " $njoy
 echo "  Use PURR:                              -purr/-nopurr " $purr
 echo "  Run MCNP:                              -mcnp/-nomcnp " $mcnp
@@ -3528,6 +3536,9 @@ echo "  # E.1 FUDGE"
       fi
       mv fudge.out $filename.fudge
       cp fudge.dif $filename.fudge fudge.ers $pathname'check/'
+    fi
+    if [ $kika -eq 1 ] && [ $proj == n ] ; then
+      kika check "$filename" --format html json md -o reports
     fi
 #
 ################################################################################
