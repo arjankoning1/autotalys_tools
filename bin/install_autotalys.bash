@@ -35,6 +35,8 @@ done
 #
 # Installing other codes
 #
+# ENDF-utility-codes
+#
 cd $autotalys 
 
 echo "***** Installing for autotalys: BNL ENDF-utility-codes" 
@@ -56,6 +58,9 @@ echo
 
 cd $autotalys 
 
+#
+# PREPRO
+#
 echo "***** Installing for autotalys: PREPRO" 
 cd PREPRO
 
@@ -100,6 +105,9 @@ echo
 
 cd $autotalys 
 
+#
+# NJOY
+#
 echo "***** Installing for autotalys: NJOY" 
 cd NJOY2016
 cat > install_NJOY.bash << EOI
@@ -186,6 +194,18 @@ else
   echo "WARNING: Continuing without FUDGE."
 fi
 
+cd $autotalys 
+
+#
+# Kika
+#
+
+pip install -U kika-nd
+
+cd $autotalys 
+#
+# OpenMC
+#
 install_openmc() (
   local conda_exe="${OPENMC_CONDA:-}"
   local env_name="${OPENMC_ENV:-openmc}"
