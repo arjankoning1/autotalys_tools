@@ -3538,6 +3538,7 @@ echo "  # E.1 FUDGE"
       cp fudge.dif $filename.fudge fudge.ers $pathname'check/'
     fi
     if [ $kika -eq 1 ] && [ $proj == n ] ; then
+      echo "  # Kika"
       kika check "$filename" --format html json md -o reports
     fi
 #
