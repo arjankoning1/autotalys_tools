@@ -473,7 +473,7 @@ if [ $# -eq 0 ] ; then
   echo "                 Run MCNP with ACE file [default: -nomcnp]"
   echo
   echo "       -[no]openmc "
-  echo "                 Run OpenMC with HDF5 file [default: -noopenmc]"
+  echo "                 Run OpenMC at 14 MeV and 0.0253 eV using shared HDF5 data [default: -noopenmc]"
   echo
   echo "       -[no]integral "
   echo "                 Calculation of integral effective cross section [default: -nointegral]"
@@ -3651,16 +3651,39 @@ EOI
         openmc_photon_args=(-no-photons)
       fi
 
-      # Run OpenMC with the selected transport mode
-      if ! "$autoopenmc" \
-           -file "$PWD/$filename" \
-           -element "$element" \
-           -mass "$mass" \
-           -libraries "$LIBRARIES_DIR" \
-           -outdir "${pathname}openmc" \
-           "${openmc_photon_args[@]}"; then
+      # Process each evaluation once, then run fast and thermal transport.
+      # Both runs use the same material density, radius and data temperature.
+      openmc_cache="${pathname}openmc/cache"
+      openmc_common_args=(
+        -file "$PWD/$filename"
+        -element "$element"
+        -mass "$mass"
+        -libraries "$LIBRARIES_DIR"
+        -worldlibs all
+        -cache-dir "$openmc_cache"
+        -temperature 293.6
+        -radius 10
+        -density "${OPENMC_DENSITY:-7.874}"
+        -batches "${OPENMC_BATCHES:-20}"
+        "${openmc_photon_args[@]}"
+      )
 
-        die "OpenMC validation failed for $filename"
+      echo "*** OpenMC: 14 MeV neutron source"
+      if ! "$autoopenmc" "${openmc_common_args[@]}" \
+           -energy 14 \
+           -particles "${OPENMC_FAST_PARTICLES:-50000}" \
+           -outdir "${pathname}openmc"; then
+        die "OpenMC fast validation failed for $filename"
+      fi
+
+      echo "*** OpenMC: 0.0253 eV neutron source"
+      if ! "$autoopenmc" "${openmc_common_args[@]}" \
+           -energy 2.53e-8 \
+           -particles "${OPENMC_THERMAL_PARTICLES:-50000}" \
+           -gammabin "${OPENMC_THERMAL_GAMMABIN:-1}" \
+           -neutron-log \
+           -outdir "${pathname}openmc_thermal"; then
+        die "OpenMC thermal validation failed for $filename"
       fi
     fi
 #
@@ -3845,7 +3868,11 @@ if [ $clean -eq 1 ] ; then
     cd_or_die $curdir
   fi
   if [ $openmc -eq 1 ] ; then
-    rm -rf "${pathname}openmc/cache"
+    # Remove the shared processing cache only after both benchmarks.
+    # pathname may refer to a different library at this point.
+    if [ -n "${endfpath[1]:-}" ]; then
+      rm -rf "${endfpath[1]}openmc/cache"
+    fi
   fi
 else
   if [ $runtalys -eq 1 ] ; then
