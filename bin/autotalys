@@ -1468,7 +1468,8 @@ if [ $egaf -eq 1 ] ; then
 #
 # EGAF thermal neutron capture gamma-ray intensities
 #
-egaf y
+egaf 1
+maxlevelsbin g 50
 EOI
 fi
 #
@@ -2508,6 +2509,25 @@ EOI
       if [ $fission -eq 1 ] ; then
         cat >> ${tefalinp[$lib]} << EOI
 adopt  3  18 ${endffile[1]}.pendf 1.e-5 2.e8
+EOI
+      fi
+    fi
+
+# Explicit capture gamma-ray production using EGAF
+#
+    if [ "$egaf" -eq 1 ] && [ "$proj" = n ] ; then
+      if [ "$lib" -le 5 ] && [ "$lib" -ne 2 ] ; then
+        if [ ! -s xs000000.pri ] ; then
+          die "EGAF primary gamma-ray file missing"
+        fi
+        cat >> "${tefalinp[$lib]}" << EOI
+#
+# Explicit primary and secondary capture gamma rays
+#
+captureprimary y
+capt6 n
+gam13 n
+gamspectrum n
 EOI
       fi
     fi
