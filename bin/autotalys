@@ -2,7 +2,7 @@
 #
 #
 echo
-echo "       Autotalys-2.26 (Version December 1 2026) (C) Copyright 2026 Arjan Koning All Rights Reserved"
+echo "       Autotalys-2.26 (Version December 13 2026) (C) Copyright 2026 Arjan Koning All Rights Reserved"
 echo
 echo $0 $@
 echo
@@ -289,6 +289,9 @@ if [ $# -eq 0 ] ; then
   echo
   echo "       -fismodel                    "
   echo "                 Fission model [default: -fismodel 0]"
+  echo
+  echo "       -[no]egaf "
+  echo "                   EGAF thermal neutron capture gamma intensities [default: -noegaf]"
   echo
   echo "   Covariance or optimization calculation"
   echo
@@ -636,6 +639,7 @@ macs=0
 levels=0
 rescue=0
 auto=0
+egaf=0
 omponly=0
 subfission=0
 ld=0
@@ -854,6 +858,8 @@ while [ $# -ge 1 ] ; do
     -norescue)  rescue=0;shift;;
     -autonorm)  auto=1;shift;;
     -noautonorm)  auto=0;shift;;
+    -egaf)  egaf=1;shift;;
+    -noegaf)  egaf=0;shift;;
     -pipefail)  pipefail=1;shift;;
     -nopipefail)  pipefail=0;shift;;
     -omponly)  omponly=1;shift;;
@@ -1082,6 +1088,7 @@ echo "Fitted parameters:                         -fit/-nofit " $fit
 echo "Best TASMAN parameters:      -tasmanbest/-notasmanbest " $tasmanbest
 echo "Adopt rescue files:                  -rescue/-norescue " $rescue
 echo "Automatic normalization:         -autonorm/-noautonorm " $auto
+echo "EGAF thermal gamma intensities           -egaf/-noegaf " $egaf
 echo "Name of energy file:                       -energyfile " $energyfile
 echo "Name of TASMAN keyword file:               -tasmanfile " $tasmanfile
 echo "Name of TALYS  keyword file:                -talysfile " $talysfile
@@ -1451,6 +1458,17 @@ if [ $micro -eq 1 ] ; then
 # Microscopic TALYS calculation
 #
 micro y
+EOI
+fi
+#
+# EGAF thermal neutron capture gamma-ray intensities
+#
+if [ $egaf -eq 1 ] ; then
+  cat >> talys.inp << EOI
+#
+# EGAF thermal neutron capture gamma-ray intensities
+#
+egaf y
 EOI
 fi
 #
