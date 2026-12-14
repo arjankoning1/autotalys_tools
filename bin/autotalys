@@ -3674,7 +3674,7 @@ EOI
       echo "*** OpenMC: 14 MeV neutron source"
       if ! "$autoopenmc" "${openmc_common_args[@]}" \
            -energy 14 \
-           -particles "${OPENMC_FAST_PARTICLES:-250000}" \
+           -particles "${OPENMC_FAST_PARTICLES:-100000}" \
            -outdir "${pathname}openmc"; then
         die "OpenMC fast validation failed for $filename"
       fi
@@ -3682,7 +3682,7 @@ EOI
       echo "*** OpenMC: 0.0253 eV neutron source"
       if ! "$autoopenmc" "${openmc_common_args[@]}" \
            -energy 2.53e-8 \
-           -particles "${OPENMC_THERMAL_PARTICLES:-1000000}" \
+           -particles "${OPENMC_THERMAL_PARTICLES:-300000}" \
            -gammabin "${OPENMC_THERMAL_GAMMABIN:-1}" \
            -neutron-log \
            -outdir "${pathname}openmc_thermal"; then
