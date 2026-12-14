@@ -5,6 +5,8 @@
 
 set -euo pipefail
 
+INSTALL_OPENMC="${INSTALL_OPENMC:-1}"
+
 autotalys="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bin="$autotalys/bin"
 cd "$autotalys"
