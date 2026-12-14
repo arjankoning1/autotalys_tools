@@ -2515,7 +2515,7 @@ EOI
 
 # Explicit capture gamma-ray production using EGAF
 #
-    if [ "$egaf" -eq 1 ] && [ "$proj" = n ] ; then
+    if [ "$egaf" -eq 1 ] && [ "$proj" = n ] && [ "$Ltarget" -eq 0 ] ; then
       if [ "$lib" -le 5 ] && [ "$lib" -ne 2 ] ; then
         if [ ! -s xs000000.pri ] ; then
           die "EGAF primary gamma-ray file missing"
