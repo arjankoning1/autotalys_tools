@@ -3577,7 +3577,10 @@ echo "  # E.1 FUDGE"
     fi
     if [ $kika -eq 1 ] && [ $proj == n ] ; then
       echo "  # Kika"
-      kika check "$filename" --format html json md -o reports
+      kikadir="${pathname}check/"
+
+      kika check "$filename" --format html json md \
+        -o "$kikadir" > "$kikadir/kika.log" 2>&1
     fi
 #
 ################################################################################
