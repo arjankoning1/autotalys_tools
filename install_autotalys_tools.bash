@@ -15,18 +15,6 @@ bin_dir="$autotalys_tools_dir/bin"
 FC=${FC:-gfortran}
 FFLAGS=${FFLAGS:-"-w -O3"}
 
-#
-# By default, AUTOTALYS_TOOLS is assumed to reside inside the main
-# autotalys directory:
-#
-#   autotalys/
-#     talys/
-#     libraries/
-#     autotalys_tools/
-#
-DATA_ROOT=${DATA_ROOT:-$(dirname "$autotalys_tools_dir")}
-
-
 ###############################################################################
 # Command-line options
 ###############################################################################
@@ -40,18 +28,17 @@ for arg in "$@"; do
       FFLAGS=${arg#*=}
       ;;
     DATA_ROOT=*)
-      DATA_ROOT=${arg#*=}
+      echo "WARNING: DATA_ROOT is obsolete; set AUTOTALYS_HOME/TALYS_DIR/LIBRARIES_DIR at runtime." >&2
       ;;
     -h|--help)
       echo "Usage:"
       echo
-      echo "  ./install_autotalys_tools.bash [FC=compiler] [FFLAGS=\"flags\"] [DATA_ROOT=directory]"
+      echo "  ./install_autotalys_tools.bash [FC=compiler] [FFLAGS=\"flags\"]"
       echo
       echo "Examples:"
       echo
       echo "  ./install_autotalys_tools.bash"
       echo "  ./install_autotalys_tools.bash FC=gfortran FFLAGS=\"-w -O3 -ffp-contract=off\""
-      echo "  ./install_autotalys_tools.bash DATA_ROOT=/path/to/autotalys"
       echo
       exit 0
       ;;
@@ -79,26 +66,6 @@ if ! command -v "$FC" >/dev/null 2>&1; then
   echo "  $FC" >&2
   exit 1
 fi
-
-if [[ ! -d "$DATA_ROOT" ]]; then
-  echo "AUTOTALYS_TOOLS installation error: AUTOTALYS data directory not found:" >&2
-  echo "  $DATA_ROOT" >&2
-  exit 1
-fi
-
-DATA_ROOT=$(cd "$DATA_ROOT" && pwd)
-DATA_ROOT="${DATA_ROOT%/}/"
-
-#
-# Some utilities use character(len=132) variables for filenames.
-#
-if [[ ${#DATA_ROOT} -gt 70 ]]; then
-  echo "AUTOTALYS_TOOLS installation error:" >&2
-  echo "DATA_ROOT is too long (maximum 70 characters):" >&2
-  echo "  $DATA_ROOT" >&2
-  exit 1
-fi
-
 
 ###############################################################################
 # Source files
@@ -145,7 +112,6 @@ done
 echo
 echo "Installing AUTOTALYS_TOOLS"
 echo "Installation directory: $autotalys_tools_dir"
-echo "Data directory:         $DATA_ROOT"
 echo "Fortran compiler:       $FC"
 echo "Compiler options:       $FFLAGS"
 echo
@@ -153,15 +119,14 @@ echo
 mkdir -p "$bin_dir"
 
 #
-# Convert FFLAGS into a Bash array, so quoted groups of compiler options
-# are passed correctly to the compiler.
+# Split whitespace-separated compiler flags into an array (no shell evaluation).
 #
-read -r -a flags <<< "$FFLAGS"
+flags=()
+if [[ -n "$FFLAGS" ]]; then read -r -a flags <<< "$FFLAGS"; fi
 
 #
-# Use a temporary build directory. This is important because some of the
-# AUTOTALYS utility sources contain installation-dependent paths. The
-# distributed source files themselves should not be modified.
+# Build temporary executables; replace bin/ files only after all builds pass.
+# Runtime paths are read by the programs from environment variables.
 #
 build_dir=$(mktemp -d "${TMPDIR:-/tmp}/autotalys_tools.XXXXXX")
 
@@ -172,32 +137,13 @@ trap 'rm -rf "$build_dir"' EXIT
 # Compile free-form Fortran 90 programs
 ###############################################################################
 
-#
-# Escape characters that have a special meaning in sed replacement text.
-#
-escaped_root=$(printf '%s' "$DATA_ROOT" |
-  sed "s/'/''/g; s/[\\&|]/\\\\&/g")
-
 for code in "${codes_f90[@]}"; do
 
   echo "Compiling $code"
 
-  #
-  # Make a temporary configured version of the source.
-  #
-  # These substitutions allow the utilities to find TALYS,
-  # and libraries when installed as part of AUTOTALYS.
-  #
-  sed \
-    -e "s|^  basedir = .*|  basedir = '${escaped_root}'|" \
-    -e "s|'../../talys/|'talys/|g" \
-    -e "s|'../../libraries/|'libraries/|g" \
-    "$source_dir/$code.f90" \
-    > "$build_dir/$code.f90"
-
   "$FC" \
-    "${flags[@]}" \
-    "$build_dir/$code.f90" \
+    ${flags[@]+"${flags[@]}"} \
+    "$source_dir/$code.f90" \
     -o "$build_dir/$code"
 
   if [[ ! -x "$build_dir/$code" ]]; then
@@ -218,7 +164,7 @@ for code in "${codes_f[@]}"; do
   echo "Compiling $code"
 
   "$FC" \
-    "${flags[@]}" \
+    ${flags[@]+"${flags[@]}"} \
     "$source_dir/$code.f" \
     -o "$build_dir/$code"
 
