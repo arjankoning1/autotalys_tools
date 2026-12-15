@@ -150,7 +150,10 @@ install_fudge() {
 }
 install_kika() {
   local env_dir="$autotalys/.venvs/kika" python_exe
-  if [[ ! -x "$env_dir/bin/python" ]] || ! "$env_dir/bin/python" --version >/dev/null 2>&1; then
+  if [[ ! -x "$env_dir/bin/python" ]] ||
+     ! "$env_dir/bin/python" -c \
+       'import sys; sys.exit(not ((3, 12) <= sys.version_info[:2] < (4, 0)))'
+  then
     python_exe="${KIKA_PYTHON:-$HOME/.pyenv/versions/3.14.6/bin/python3}"
     "$python_exe" -c \
   'import sys; assert (3, 12) <= sys.version_info[:2] < (4, 0), "Kika requires Python >=3.12 and <4"'
