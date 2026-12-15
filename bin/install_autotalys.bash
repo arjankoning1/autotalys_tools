@@ -24,7 +24,7 @@ export FC="${FC:-gfortran}"
 export FFLAGS="${FFLAGS:--w -O3 -ffp-contract=off}"
 export JOBS="${JOBS:-8}"
 export PREPRO_GRAPHICS="${PREPRO_GRAPHICS:-yes}"
-# All processors/checkers are independently optional. OpenMC is opt-in.
+# All processors/checkers are enabled by default and can be disabled independently.
 export INSTALL_BNL="${INSTALL_BNL:-1}"
 export INSTALL_PREPRO="${INSTALL_PREPRO:-1}"
 export INSTALL_NJOY="${INSTALL_NJOY:-1}"
@@ -191,7 +191,7 @@ install_openmc() (
   fi
 
   if [[ -z "$conda_exe" || ! -x "$conda_exe" ]]; then
-    echo "WARNING: Conda not found; install Miniforge or set OPENMC_CONDA."
+    echo "WARNING: OpenMC is enabled by default, but Conda was not found. Install Miniforge, set OPENMC_CONDA, or rerun with INSTALL_OPENMC=0 to skip OpenMC."
     return 1
   fi
 
