@@ -30,7 +30,7 @@ export INSTALL_PREPRO="${INSTALL_PREPRO:-1}"
 export INSTALL_NJOY="${INSTALL_NJOY:-1}"
 export INSTALL_FUDGE="${INSTALL_FUDGE:-1}"
 export INSTALL_KIKA="${INSTALL_KIKA:-1}"
-export INSTALL_OPENMC="${INSTALL_OPENMC:-0}"
+export INSTALL_OPENMC="${INSTALL_OPENMC:-1}"
 for name in INSTALL_BNL INSTALL_PREPRO INSTALL_NJOY INSTALL_FUDGE INSTALL_KIKA INSTALL_OPENMC; do
   case "${!name}" in 0|1) ;; *) echo "ERROR: $name must be 0 or 1" >&2; exit 2;; esac
 done
@@ -151,7 +151,9 @@ install_fudge() {
 install_kika() {
   local env_dir="$autotalys/.venvs/kika" python_exe
   if [[ ! -x "$env_dir/bin/python" ]] || ! "$env_dir/bin/python" --version >/dev/null 2>&1; then
-    python_exe="${KIKA_PYTHON:-$(python311)}"
+    python_exe="${KIKA_PYTHON:-$HOME/.pyenv/versions/3.14.6/bin/python3}"
+    "$python_exe" -c \
+  'import sys; assert (3, 12) <= sys.version_info[:2] < (4, 0), "Kika requires Python >=3.12 and <4"'
     "$python_exe" -m venv "$env_dir"
   fi
   "$env_dir/bin/python" -m pip install --upgrade pip
