@@ -1,213 +1,164 @@
 #!/usr/bin/env bash
-
-# October 9, 2026
-# Arjan Koning
-
+# AUTOTALYS installer. Core build failures stop; optional failures are reported.
 set -euo pipefail
 
-INSTALL_OPENMC="${INSTALL_OPENMC:-1}"
-
-autotalys="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Resolve copies, the root symlink, and bin/install_autotalys.bash alike.
+source_file="${BASH_SOURCE[0]}"
+while [[ -L "$source_file" ]]; do
+  link_dir="$(cd -P "$(dirname "$source_file")" && pwd)"
+  target="$(readlink "$source_file")"
+  case "$target" in /*) source_file="$target";; *) source_file="$link_dir/$target";; esac
+done
+script_dir="$(cd -P "$(dirname "$source_file")" && pwd)"
+if [[ -d "$script_dir/talys" && -d "$script_dir/autotalys_tools" ]]; then
+  autotalys="$script_dir"
+elif [[ -d "$script_dir/../../talys" && -d "$script_dir/../source" ]]; then
+  autotalys="$(cd "$script_dir/../.." && pwd -P)"
+else
+  echo "ERROR: Cannot find the AUTOTALYS installation root from $source_file" >&2
+  exit 1
+fi
 bin="$autotalys/bin"
+export autotalys bin
+export FC="${FC:-gfortran}"
+export FFLAGS="${FFLAGS:--w -O3 -ffp-contract=off}"
+export JOBS="${JOBS:-8}"
+export PREPRO_GRAPHICS="${PREPRO_GRAPHICS:-yes}"
+# All processors/checkers are independently optional. OpenMC is opt-in.
+export INSTALL_BNL="${INSTALL_BNL:-1}"
+export INSTALL_PREPRO="${INSTALL_PREPRO:-1}"
+export INSTALL_NJOY="${INSTALL_NJOY:-1}"
+export INSTALL_FUDGE="${INSTALL_FUDGE:-1}"
+export INSTALL_KIKA="${INSTALL_KIKA:-1}"
+export INSTALL_OPENMC="${INSTALL_OPENMC:-0}"
+for name in INSTALL_BNL INSTALL_PREPRO INSTALL_NJOY INSTALL_FUDGE INSTALL_KIKA INSTALL_OPENMC; do
+  case "${!name}" in 0|1) ;; *) echo "ERROR: $name must be 0 or 1" >&2; exit 2;; esac
+done
+case "$JOBS" in ''|*[!0-9]*|0) echo 'ERROR: JOBS must be a positive integer' >&2; exit 2;; esac
+case "$PREPRO_GRAPHICS" in yes|no) ;; *) echo 'ERROR: PREPRO_GRAPHICS must be yes or no' >&2; exit 2;; esac
+mkdir -p "$bin" "$autotalys/logs/install"
 cd "$autotalys"
-mkdir -p "$bin"
-echo "autotalys directory: " $autotalys
-echo "bin directory: " $bin
-echo
 
-#
-# Installing my codes
-#
-for code in talys tefal tasman endftables autonorm autoendf autotalys_tools; do
-  echo "***** Installing for autotalys: " $code
-  cd $code
-
-  if [ -e ./install_${code}.bash ]; then
-    ./install_${code}.bash
+link_executable() {
+  local executable="$1" name
+  [[ -f "$executable" && -x "$executable" ]] || return 0
+  name="$(basename "$executable")"
+  # The root installer is already exposed at the top level, not on PATH.
+  [[ "$name" != install_autotalys.bash ]] || return 0
+  if [[ -e "$bin/$name" && ! -L "$bin/$name" ]]; then
+    echo "ERROR: Refusing to replace regular file: $bin/$name" >&2
+    return 1
   fi
+  ln -sfn "../${executable#"$autotalys/"}" "$bin/$name"
+}
+link_package() {
+  local executable
+  for executable in "$1"/*; do link_executable "$executable"; done
+}
 
-  cd bin
-  for executable in *; do
-    ln -sfn "../$code/bin/$executable" "$bin/$executable"
+# Build core packages in their own shell: their errexit remains active.
+for code in talys tefal tasman endftables autonorm autotalys_tools; do
+  echo "***** Installing $code"
+  installer="$autotalys/$code/install_${code}.bash"
+  [[ -f "$installer" ]] || { echo "ERROR: Missing $installer" >&2; exit 1; }
+  bash "$installer"
+  [[ -d "$autotalys/$code/bin" ]] || { echo "ERROR: Missing $code/bin" >&2; exit 1; }
+  link_package "$autotalys/$code/bin"
+done
+# AUTOENDF is scripts-only; absence is still an installation error.
+[[ -d "$autotalys/autoendf/bin" ]] || { echo 'ERROR: Missing autoendf/bin' >&2; exit 1; }
+link_package "$autotalys/autoendf/bin"
+# Remove only the obsolete installer alias, never a user-created regular file.
+if [[ -L "$bin/install_autotalys.bash" ]]; then rm "$bin/install_autotalys.bash"; fi
+
+install_bnl() {
+  local code
+  cd "$autotalys/ENDF-utility-codes"
+  mkdir -p bin
+  for code in checkr fizcon psyche inter; do
+    make -C "$code" clean
+    # Force rebuilding: some upstream clean targets remove only object files.
+    make -B -C "$code" FC="$FC" FFLAGS="$FFLAGS"
+    test -x "$code/$code"
+    mv "$code/$code" "bin/$code"
   done
-  cd ../..
-  echo
-done
-
-#
-# Installing other codes
-#
-# ENDF-utility-codes
-#
-cd $autotalys 
-
-echo "***** Installing for autotalys: BNL ENDF-utility-codes" 
-cd ENDF-utility-codes
-cat > install_ENDF-utility-codes.bash << EOI
-mkdir -p bin
-for code in checkr fizcon psyche inter ; do
-  cd "\$code"
-  make clean
-  make
-  mv "\$code" ../bin
-  ln -sfn "../ENDF-utility-codes/bin/\$code" "$bin/\$code"
-  cd ..
-done
-EOI
-chmod +x ./install_ENDF-utility-codes.bash
-./install_ENDF-utility-codes.bash
-echo
-
-cd $autotalys 
-
-#
-# PREPRO
-#
-echo "***** Installing for autotalys: PREPRO" 
-cd PREPRO
-
-# Fix EVALPLOT's Legendre-array dimension.
-sed '/^[[:space:]]*PARAMETER (MAXLEGE /s/120000/2400/' \
-  source/EVALPLOT/evalplot.h > source/EVALPLOT/evalplot.h.tmp
-mv source/EVALPLOT/evalplot.h.tmp source/EVALPLOT/evalplot.h
-
-# Remove the static gfortran link flag from PREPRO's Makefiles.
-for makefile in source/Makefile source/COMPLOT/Makefile source/EVALPLOT/Makefile; do
-  sed 's/[[:space:]]*-static-libgfortran//g' "$makefile" > "$makefile.tmp"
-  mv "$makefile.tmp" "$makefile"
-done
-
-cat > install_PREPRO.bash << EOI
-#!/usr/bin/env bash
-
-cd "$(dirname "$0")/source"
-
-make clean
-make FLAGS="-O0"
-make install FLAGS="-O0" graphics=yes
-
-# Verify installation before continuing
-test -x ../bin/activate
-test -x ../bin/linear
-test -x ../bin/sigma1
-
-make clean
-EOI
-
-chmod +x ./install_PREPRO.bash
-./install_PREPRO.bash
-
-# Link only successfully installed executables
-for executable in "$autotalys"/PREPRO/bin/*; do
-    [[ -f "$executable" && -x "$executable" ]] || continue
-    name="$(basename "$executable")"
-    ln -sfn "../PREPRO/bin/$name" "$bin/$name"
-done
-echo
-
-cd $autotalys 
-
-#
-# NJOY
-#
-echo "***** Installing for autotalys: NJOY" 
-cd NJOY2016
-cat > install_NJOY.bash << EOI
-mkdir -p build
-cd build
-cmake -DCMAKE_BUILD_TYPE=Release ../
-make -j8
-ln -sfn "../NJOY2016/build/njoy" "$bin/njoy"
-cd ../..
-EOI
-chmod +x ./install_NJOY.bash
-./install_NJOY.bash
-echo
-
-cd $autotalys 
-
-#
-# Installing FUDGE
-#
-echo "***** Installing for autotalys: FUDGE"
-
-install_fudge() (
-  local python_exe=""
-  local pyenv_prefix=""
-
-  if [[ ! -d "$autotalys/fudge" ]]; then
-    echo "WARNING: FUDGE source directory not found."
-    return 1
+  link_package "$autotalys/ENDF-utility-codes/bin"
+}
+install_prepro() {
+  local source="$autotalys/PREPRO/source" executable
+  # Override both core and graphics flags; do not edit upstream Makefiles.
+  make -C "$source" clean
+  make -C "$source" FORT="$FC" FC="$FC" FLAGS="$FFLAGS" FFLAGS="$FFLAGS" graphics="$PREPRO_GRAPHICS"
+  make -C "$source" install FORT="$FC" FC="$FC" FLAGS="$FFLAGS" FFLAGS="$FFLAGS" graphics="$PREPRO_GRAPHICS"
+  for executable in activate linear sigma1; do test -x "$source/../bin/$executable"; done
+  if [[ "$PREPRO_GRAPHICS" == yes ]]; then
+    test -x "$source/../bin/evalplot"
+    test -x "$source/../bin/complot"
   fi
-
-  # Prefer Python 3.11.15 from pyenv, even if it is not the active version.
-  # Resolve the real executable rather than accepting an inactive pyenv shim.
+  link_package "$autotalys/PREPRO/bin"
+}
+install_njoy() {
+  cd "$autotalys/NJOY2016"
+  cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_Fortran_COMPILER="$FC"
+  cmake --build build --parallel "$JOBS"
+  test -x build/njoy
+  link_executable "$autotalys/NJOY2016/build/njoy"
+}
+python311() {
+  local candidate prefix version
+  if [[ -n "${PYTHON311:-}" ]]; then
+    "$PYTHON311" -c 'import sys; assert sys.version_info[:2] == (3,11)'
+    printf '%s\n' "$PYTHON311"
+    return
+  fi
+  if command -v python3.11 >/dev/null 2>&1 && python3.11 --version >/dev/null 2>&1; then
+    command -v python3.11
+    return
+  fi
   if command -v pyenv >/dev/null 2>&1; then
-    if pyenv_prefix="$(PYENV_VERSION=3.11.15 pyenv prefix 2>/dev/null)" &&
-       [[ -x "$pyenv_prefix/bin/python3.11" ]]; then
-      python_exe="$pyenv_prefix/bin/python3.11"
-    fi
+    while IFS= read -r version; do
+      case "$version" in 3.11.*)
+        prefix="$(PYENV_VERSION="$version" pyenv prefix)"
+        candidate="$prefix/bin/python3.11"
+        if [[ -x "$candidate" ]] && "$candidate" --version >/dev/null 2>&1; then
+          printf '%s\n' "$candidate"; return
+        fi ;;
+      esac
+    done < <(pyenv versions --bare)
   fi
-
-  # Otherwise use an available, working Python 3.11 interpreter.
-  if [[ -z "$python_exe" ]]; then
-    local candidate=""
-    candidate="$(command -v python3.11 || true)"
-    if [[ -n "$candidate" ]] &&
-       "$candidate" --version >/dev/null 2>&1; then
-      python_exe="$candidate"
-    fi
+  echo 'ERROR: Working Python 3.11 not found; set PYTHON311=/path/to/python3.11' >&2
+  return 1
+}
+install_fudge() {
+  local python_exe executable
+  cd "$autotalys/fudge"
+  if [[ ! -x .venv/bin/python ]] || ! .venv/bin/python --version >/dev/null 2>&1; then
+    python_exe="$(python311)"
+    "$python_exe" -m venv .venv
   fi
-
-  if [[ -z "$python_exe" ]]; then
-    echo "WARNING: Python 3.11 is not available."
-    return 1
-  fi
-
-  cd "$autotalys/fudge" || return 1
-
-  echo "Using Python: $python_exe"
-  "$python_exe" --version
-
-  # Create an isolated Python environment.
-  "$python_exe" -m venv .venv || return 1
-
-  .venv/bin/python -m pip install \
-    --upgrade pip setuptools wheel || return 1
-
-  # Install FUDGE without overriding PATH.
-  if [[ "$(uname -s)" == "Darwin" ]]; then
-    # Use Apple's native compilers unless explicitly configured otherwise.
+  .venv/bin/python -m pip install --upgrade pip setuptools wheel
+  if [[ "$(uname -s)" == Darwin ]]; then
     export CC="${CC:-/usr/bin/clang}"
     export CXX="${CXX:-/usr/bin/clang++}"
-    # Merced assigns CXX in its Makefile, so pass compiler overrides through
-    # MAKEFLAGS to pip's make subprocess and its recursive builds.
     export MAKEFLAGS="${MAKEFLAGS:+$MAKEFLAGS }CC=$CC CXX=$CXX"
   fi
-  .venv/bin/python -m pip install . || return 1
-
-  echo "FUDGE installed successfully."
-)
-
-if install_fudge; then
-  echo "FUDGE installation completed."
-else
-  echo "WARNING: FUDGE installation failed."
-  echo "WARNING: Continuing without FUDGE."
-fi
-
-cd $autotalys 
-
-#
-# Kika
-#
-
-pip install -U kika-nd
-
-cd $autotalys 
-#
-# OpenMC
-#
+  .venv/bin/python -m pip install .
+  for executable in endf2gnds.py gnds2endf.py checkGNDS.py; do test -x ".venv/bin/$executable"; done
+  # Import outside the source directory to verify the installed package.
+  cd "$autotalys"
+  "$autotalys/fudge/.venv/bin/python" -c 'import fudge, brownies'
+}
+install_kika() {
+  local env_dir="$autotalys/.venvs/kika" python_exe
+  if [[ ! -x "$env_dir/bin/python" ]] || ! "$env_dir/bin/python" --version >/dev/null 2>&1; then
+    python_exe="${KIKA_PYTHON:-$(python311)}"
+    "$python_exe" -m venv "$env_dir"
+  fi
+  "$env_dir/bin/python" -m pip install --upgrade pip
+  "$env_dir/bin/python" -m pip install "${KIKA_PACKAGE:-kika-nd}"
+  "$env_dir/bin/kika" --help >/dev/null
+  link_executable "$env_dir/bin/kika"
+}
 install_openmc() (
   local conda_exe="${OPENMC_CONDA:-}"
   local env_name="${OPENMC_ENV:-openmc}"
@@ -218,6 +169,7 @@ install_openmc() (
     conda_exe="$(command -v "$conda_exe" || true)"
   else
     conda_exe="$(command -v conda || true)"
+    [[ -z "$conda_exe" || -x "$conda_exe" ]] || conda_exe=""
     if [[ -z "$conda_exe" && -n "${CONDA_EXE:-}" && -x "$CONDA_EXE" ]]; then
       conda_exe="$CONDA_EXE"
     fi
@@ -266,30 +218,46 @@ install_openmc() (
 
   printf 'OPENMC_CONDA=%q\nOPENMC_ENV=%q\n' \
     "$conda_exe" "$env_name" \
-    > "$autotalys/config/openmc.conf"
+    > "$autotalys/config/openmc.conf.tmp"
+  mv "$autotalys/config/openmc.conf.tmp" "$autotalys/config/openmc.conf"
 
   echo "OpenMC configuration written to config/openmc.conf"
 )
 
-# Keep OpenMC genuinely optional: regular AUTOTALYS installation must not
-# create or modify a Conda environment unless explicitly requested.
-case "${INSTALL_OPENMC:-0}" in
-  0)
-    echo "OpenMC installation skipped (set INSTALL_OPENMC=1 to enable)."
-    ;;
-  1)
-    if install_openmc; then
-      echo "OpenMC installation/check completed."
-    else
-      echo "WARNING: Continuing without OpenMC."
-    fi
-    ;;
-  *)
-    echo "ERROR: INSTALL_OPENMC must be 0 or 1" >&2
-    exit 2
-    ;;
-esac
 
-echo
-
-cd $autotalys 
+# Launch each optional component in a fresh Bash process. Testing a function
+# directly with `if function` disables errexit within that function in Bash.
+# A separate process preserves strict failure handling inside every build.
+summary="$autotalys/logs/install/summary.txt"
+printf 'Core packages: OK\n' > "$summary"
+failed=0
+for component in bnl prepro njoy fudge kika openmc; do
+  setting="INSTALL_$(printf '%s' "$component" | tr '[:lower:]' '[:upper:]')"
+  if [[ "${!setting}" == 0 ]]; then
+    printf '%s: SKIPPED\n' "$component" | tee -a "$summary"
+    continue
+  fi
+  log="$autotalys/logs/install/$component.log"
+  echo "***** Installing/checking $component (log: $log)"
+  if bash -euo pipefail -c "$(declare -f); \"\$1\"" _ "install_$component" > "$log" 2>&1; then
+    printf '%s: OK\n' "$component" | tee -a "$summary"
+  else
+    rc=$?
+    printf '%s: FAILED (exit %s; see %s)\n' "$component" "$rc" "$log" | tee -a "$summary"
+    failed=$((failed + 1))
+  fi
+done
+# Report dangling links; never delete links or other user data automatically.
+for executable in "$bin"/*; do
+  if [[ -L "$executable" && ! -e "$executable" ]]; then
+    printf 'WARNING: broken link: %s\n' "$executable" | tee -a "$summary"
+  fi
+done
+cat "$summary"
+if [[ "$failed" -gt 0 ]]; then
+  echo 'Core installation completed with optional failures. See logs/install/summary.txt.'
+  echo 'At runtime, disable unavailable checks explicitly (-nofudge, -nokika, etc.).'
+  [[ "${STRICT_OPTIONAL:-0}" != 1 ]] || exit 1
+else
+  echo 'AUTOTALYS installation completed.'
+fi
