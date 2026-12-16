@@ -3627,7 +3627,7 @@ EOI
 # E.2a OpenMC transport validation
 ################################################################################
 #
-    if [ "$openmc" -eq 1 ] && [ "$lib" -eq 1 ]; then
+    if [ "$openmc" -eq 1 ] && [ "$lib" -eq 1 ] && [ "$Ltarget" -eq 0 ] ; then
 
       echo "*** Run OpenMC for $filename"
       require_exe "$autoopenmc"
