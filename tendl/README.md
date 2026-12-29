@@ -12,8 +12,12 @@ directory; their input lists are located relative to the scripts themselves.
 root. Set `AUTOTALYS_ROOT` if the T6 installation is elsewhere. They expect
 programs in `$AUTOTALYS_ROOT/bin` and Tasman input files in
 `$AUTOTALYS_ROOT/tasman/misc`. `loopnuc` uses `tasman.tendl2025` there.
-The `tares`, `tafis`, and `tanes` modes of `loopnuc` use the `autorochman`
-script in this directory. The `libraries` mode uses `libmaker` from the
+When `loopnuc` is copied elsewhere, it reads nuclide lists beside the copy if
+`nuclides.sec` is present; otherwise it reads them from
+`$AUTOTALYS_ROOT/autotalys_tools/tendl`. Set `LOOPNUC_DATA_DIR` to choose a
+different list directory. Its `tares`, `tafis`, and `tanes` modes use
+`autorochman` beside the copy if available, or from the installed TENDL tools
+directory. The `libraries` mode uses `libmaker` from the
 installation's `bin` directory. TARES, TAFIS, TANES, and `libmaker` must be
 installed separately.
 
