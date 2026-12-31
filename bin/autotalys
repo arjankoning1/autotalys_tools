@@ -2,7 +2,7 @@
 #
 #
 echo
-echo "       Autotalys-2.26 (Version December 14 2026) (C) Copyright 2026 Arjan Koning All Rights Reserved"
+echo "       Autotalys-2.3 (Version December 31 2026) (C) Copyright 2026 Arjan Koning All Rights Reserved"
 echo
 echo $0 $@
 echo
@@ -50,6 +50,8 @@ echo
 # E Checking, processing and plotting
 #   E.1 FUDGE
 #   E.2 NJOY for pendfN and ACE
+#   E.2a OpenMC transport validation
+#   E.2b Integral experimental benchmark preparation
 #   E.3 PREPRO and INTER
 #   E.4 MCNP
 #   E.5 Comparison and covariance plots with NJOY and ERRORJ
@@ -93,6 +95,7 @@ export BEST_DIR="$TALYS_DIR/structure/best"
 export RESONANCETABLES_DIR="$AUTOTALYS_HOME/resonancetables"
 export EXFORTABLES_DIR="$AUTOTALYS_HOME/exfortables"
 export LIBRARIES_DIR="${LIBRARIES_DIR:-$HOME/libraries}"
+export BENCHMARKS_DIR="${BENCHMARKS_DIR:-$AUTOTALYS_HOME/benchmarks}"
 #
 # Executables
 #
@@ -118,6 +121,7 @@ echo "AUTONORM_DIR " $AUTONORM_DIR
 echo "EXFORTABLES_DIR " $EXFORTABLES_DIR
 echo "RESONANCETABLES_DIR " $RESONANCETABLES_DIR
 echo "LIBRARIES_DIR " $LIBRARIES_DIR
+echo "BENCHMARKS_DIR " "$BENCHMARKS_DIR"
 echo "PATH " $PATH
 echo
 ################################################################################
@@ -476,7 +480,11 @@ if [ $# -eq 0 ] ; then
   echo "                 Run OpenMC at 14 MeV and 0.0253 eV using shared HDF5 data [default: -noopenmc]"
   echo
   echo "       -[no]integral "
-  echo "                 Calculation of integral effective cross section [default: -nointegral]"
+  echo "                 Prepare open experimental benchmark validation [default: -nointegral]"
+  echo "                 Initial implementation: repository and evaluation provenance only"
+  echo
+  echo "       -[no]integralxs "
+  echo "                 Calculation of integral effective cross sections [default: -nointegralxs]"
   echo
   echo
   echo "   System options"
@@ -533,6 +541,7 @@ if [ $# -eq 0 ] ; then
   echo "       autofudge : script to run the FUDGE codes"
   echo "       automcnp  : script to run MCNP"
   echo "       autoopenmc: script to run OpenMC"
+  echo "       autointegral: script to prepare experimental benchmark validation"
   echo "       OpenMC    : Monte Carlo transport code"
   echo "       MCNP      : Los Alamos Monte Carlo transport program (not implemented)"
   echo
@@ -624,6 +633,7 @@ purr=0
 mcnp=0
 openmc=0
 integral=0
+integralxs=0
 clean=0
 extension=
 nubarbase=1
@@ -820,6 +830,8 @@ while [ $# -ge 1 ] ; do
     -noopenmc)  openmc=0;shift;;
     -integral)  integral=1;shift;;
     -nointegral)  integral=0;shift;;
+    -integralxs)  integralxs=1;shift;;
+    -nointegralxs)  integralxs=0;shift;;
     -clean)  clean=1;shift;;
     -noclean)  clean=0;shift;;
     -extension) need_value "$@"; extension=$2;shift 2;;
@@ -972,6 +984,20 @@ fi
 if [ $binsrand -eq 0 ] ; then
   binsrand=$bins
 fi
+if [ "$integral" -eq 1 ]; then
+  if [ "$proj" != "n" ]; then
+    usage_error "-integral currently supports neutron evaluations only"
+  fi
+  if [ "$endf" -ne 1 ]; then
+    usage_error "-integral requires ENDF production"
+  fi
+  if [ "$sdefault" -ne 1 ]; then
+    usage_error "-integral requires the default general-purpose ENDF file"
+  fi
+  if [ "$Ltarget" -ne 0 ] || [ "$Liso" -ne 0 ]; then
+    usage_error "-integral currently supports ground-state evaluations only"
+  fi
+fi
 if [ "$openmc" -eq 1 ]; then
   if [ "$proj" != "n" ]; then
     usage_error "-openmc currently supports neutron evaluations only"
@@ -1030,6 +1056,15 @@ autonjoy=$bin'autonjoy'
 autofudge=$bin'autofudge'
 automcnp=$bin'automcnp'
 autoopenmc=$bin'autoopenmc'
+autointegral=$bin'autointegral'
+
+# Check the benchmark repositories before starting the evaluation.
+if [ "$integral" -eq 1 ]; then
+  require_exe "$autointegral"
+  if ! "$autointegral" -check -benchmarks "$BENCHMARKS_DIR"; then
+    die "Integral benchmark repositories not ready; run update_autotalys.bash"
+  fi
+fi
 mf1maker=$bin'mf1maker'
 endftables=$bin'endftables'
 plotall=$bin'plotall'
@@ -1153,7 +1188,8 @@ echo "TEFAL version:                           -tefalversion " $tefalversion
 echo "TASMAN version:                         -tasmanversion " $tasmanversion
 echo "Code name extension:                        -extension " $extension
 echo "Best library:                                 -bestlib " $bestlib
-echo "Integral effective cross s.:     -integral/-nointegral " $integral
+echo "Integral benchmark preparation: -integral/-nointegral " $integral
+echo "Integral effective cross s.: -integralxs/-nointegralxs " $integralxs
 echo "set -euo pipefail for ex. checks -nopipefail/-pipefail " $pipefail
 echo "Gzipped results:                         -gzip/-nogzip " $gzip
 echo "Tar final directory:                       -tar/-notar " $tar
@@ -1688,7 +1724,7 @@ fi
 #
 # Add keywords for testing of integral activation data
 #
-if [ $integral -eq 1 ] ; then
+if [ $integralxs -eq 1 ] ; then
   cat >> talys.inp << EOI
 #
 # Integral activation cross sections 
@@ -2832,7 +2868,7 @@ EOI
       fi
     fi
   fi
-  if [ $integral -eq 1 ] ; then
+  if [ $integralxs -eq 1 ] ; then
       cat >> tasman.inp << EOI
 #integral y
 EOI
@@ -3687,6 +3723,25 @@ EOI
            -neutron-log \
            -outdir "${pathname}openmc_thermal"; then
         die "OpenMC thermal validation failed for $filename"
+      fi
+    fi
+#
+################################################################################
+# E.2b Integral experimental benchmark validation (preparation stage)
+################################################################################
+#
+    if [ "$integral" -eq 1 ] && [ "$lib" -eq 1 ] ; then
+      echo "*** Prepare integral experimental benchmarks for $filename"
+      if [ ! -s "$filename" ]; then
+        die "Integral validation: ENDF file missing: $filename"
+      fi
+      if ! "$autointegral" \
+           -file "$PWD/$filename" \
+           -element "$element" \
+           -mass "$mass" \
+           -benchmarks "$BENCHMARKS_DIR" \
+           -outdir "${pathname}integral"; then
+        die "Integral benchmark preparation failed for $filename"
       fi
     fi
 #
