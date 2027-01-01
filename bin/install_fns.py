@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Install only the original CoNDERC FNS measurements, decks and spectra.
 
-No FISPACT calculations, TENDL-2017 calculated results, or OpenMC installation
-are needed. The future OpenMC depletion adapter reads the preserved source data.
+The default source is the local autoendf/exp/fns.zip. No downloads, FISPACT
+calculations, TENDL-2017 calculated results, or OpenMC installation are needed. The future OpenMC depletion adapter reads the preserved source data.
 """
 import argparse
 import hashlib
@@ -13,7 +13,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import urllib.request
 import zipfile
 
 URL = "https://nds.iaea.org/conderc/fusion/files/fns.zip"
@@ -31,28 +30,21 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def read_archive(path, expected):
+def read_archive(path, expected=None):
+    """Fingerprint the bundled archive; optionally require a specific SHA256."""
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"FNS archive missing: {path}. Update or clone autoendf, "
+            "or set FNS_ARCHIVE=/path/to/fns.zip."
+        )
     if path.stat().st_size > LIMIT:
         raise ValueError(f"Unexpectedly large archive: {path}")
-    if sha(path.read_bytes()) != expected:
-        raise ValueError("CoNDERC archive SHA256 differs from the expected version; review before changing the pinned hash.")
-
-
-def download(path):
-    request = urllib.request.Request(URL, headers={"User-Agent": "AUTOTALYS FNS dataset installer/1.0"})
-    try:
-        with urllib.request.urlopen(request, timeout=60) as source, path.open("wb") as target:
-            size = 0
-            while True:
-                block = source.read(1024 * 1024)
-                if not block:
-                    break
-                size += len(block)
-                if size > LIMIT:
-                    raise ValueError("CoNDERC download exceeds size limit")
-                target.write(block)
-    except Exception as exc:
-        raise RuntimeError(f"Download failed: {exc}. Download {URL} manually and set FNS_ARCHIVE=/path/to/fns.zip.") from exc
+    digest = sha(path.read_bytes())
+    if expected is not None and digest != expected:
+        raise ValueError(
+            f"CoNDERC archive SHA256 differs from the requested value: {digest}"
+        )
+    return digest
 
 
 def collect(archive):
@@ -243,36 +235,37 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path, help="Local IAEA open-benchmarks checkout")
     parser.add_argument("--archive", type=Path, default=os.environ.get("FNS_ARCHIVE"),
-                        help="Previously downloaded fns.zip (otherwise download temporarily)")
-    parser.add_argument("--sha256", default=ARCHIVE_SHA256,
-                        help="Expected archive SHA256; change only for a reviewed new release")
+                        help="Local fns.zip (default: autoendf/exp/fns.zip in the AUTOTALYS tree)")
+    parser.add_argument("--sha256",
+                        help="Optional expected SHA256 for the local archive")
     parser.add_argument("--track", action="store_true",
                         help="Leave files visible to Git, for contributing them upstream")
     args = parser.parse_args()
     repo = args.repository.expanduser().resolve()
     if not (repo / BASE / "inputs").is_dir():
         parser.error(f"Not an IAEA open-benchmarks checkout: {repo}")
-    if not re.fullmatch(r"[a-fA-F0-9]{64}", args.sha256):
+    if args.sha256 is not None and not re.fullmatch(r"[a-fA-F0-9]{64}", args.sha256):
         parser.error("Expected SHA256 must contain exactly 64 hexadecimal digits")
-    expected = args.sha256.lower()
-    if args.archive is not None:
-        read_archive(args.archive.expanduser().resolve(), expected)
+    # The installer passes AUTOTALYS/benchmarks/open-benchmarks. Resolve the
+    # archive relative to that checkout rather than the current directory.
+    archive = (args.archive if args.archive is not None
+               else repo.parent.parent / "autoendf/exp/fns.zip").expanduser().resolve()
+    expected = read_archive(archive, args.sha256.lower() if args.sha256 else None)
+    print(f"CoNDERC FNS: using local archive {archive}")
+    print(f"CoNDERC FNS: SHA256 {expected}")
+    if expected != ARCHIVE_SHA256:
+        print("CoNDERC FNS: local archive differs from the previously documented "
+              "archive fingerprint; using the Git-distributed input version.")
     if migrate_v1(repo, expected, args.track):
         return
-    if args.archive is None:
-        previous = already_installed(repo, expected)
-        if previous and previous[0].get("schema") == SCHEMA:
-            data, paths = previous
-            if not args.track:
-                local_excludes(repo, paths)
-            print(f"CoNDERC FNS: {len(data['cases'])} cases already installed and verified")
-            return
-    with tempfile.TemporaryDirectory(prefix="autotalys-fns-") as directory:
-        archive = args.archive.expanduser().resolve() if args.archive else Path(directory) / "fns.zip"
-        if args.archive is None:
-            download(archive)
-        read_archive(archive, expected)
-        payload, cases = collect(archive)
+    previous = already_installed(repo, expected)
+    if previous and previous[0].get("schema") == SCHEMA:
+        data, paths = previous
+        if not args.track:
+            local_excludes(repo, paths)
+        print(f"CoNDERC FNS: {len(data['cases'])} cases already installed and verified")
+        return
+    payload, cases = collect(archive)
     manifest = {"schema": SCHEMA, "archive_url": URL,
                 "archive_sha256": expected,
                 "source_data_only": True, "preferred_for_autotalys": True, "cases": cases}
@@ -284,7 +277,7 @@ def main():
         local_excludes(repo, payload)
     install_files(repo, payload)
     print(f"CoNDERC FNS: installed {len(cases)} cases, {3*len(cases)} original data files")
-    if expected == ARCHIVE_SHA256 and len(cases) != 132:
+    if len(cases) != 132:
         print("WARNING: case count differs from the published 132-case benchmark; review the manifest.", file=sys.stderr)
 
 
@@ -294,3 +287,4 @@ if __name__ == "__main__":
     except Exception as exc:
         print(f"FNS installation error: {exc}", file=sys.stderr)
         sys.exit(1)
+
