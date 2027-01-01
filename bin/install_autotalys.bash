@@ -31,7 +31,8 @@ export INSTALL_NJOY="${INSTALL_NJOY:-1}"
 export INSTALL_FUDGE="${INSTALL_FUDGE:-1}"
 export INSTALL_KIKA="${INSTALL_KIKA:-1}"
 export INSTALL_OPENMC="${INSTALL_OPENMC:-1}"
-for name in INSTALL_BNL INSTALL_PREPRO INSTALL_NJOY INSTALL_FUDGE INSTALL_KIKA INSTALL_OPENMC; do
+export INSTALL_FNS="${INSTALL_FNS:-1}"
+for name in INSTALL_BNL INSTALL_PREPRO INSTALL_NJOY INSTALL_FUDGE INSTALL_KIKA INSTALL_OPENMC INSTALL_FNS; do
   case "${!name}" in 0|1) ;; *) echo "ERROR: $name must be 0 or 1" >&2; exit 2;; esac
 done
 case "$JOBS" in ''|*[!0-9]*|0) echo 'ERROR: JOBS must be a positive integer' >&2; exit 2;; esac
@@ -230,13 +231,19 @@ install_openmc() (
 )
 
 
+# The FNS source data are independent of OpenMC installation.
+install_fns() (
+  python3 "$autotalys/autotalys_tools/bin/install_fns.py" \
+    "$autotalys/benchmarks/open-benchmarks"
+)
+
 # Launch each optional component in a fresh Bash process. Testing a function
 # directly with `if function` disables errexit within that function in Bash.
 # A separate process preserves strict failure handling inside every build.
 summary="$autotalys/logs/install/summary.txt"
 printf 'Core packages: OK\n' > "$summary"
 failed=0
-for component in bnl prepro njoy fudge kika openmc; do
+for component in bnl prepro njoy fudge kika openmc fns; do
   setting="INSTALL_$(printf '%s' "$component" | tr '[:lower:]' '[:upper:]')"
   if [[ "${!setting}" == 0 ]]; then
     printf '%s: SKIPPED\n' "$component" | tee -a "$summary"
@@ -266,3 +273,4 @@ if [[ "$failed" -gt 0 ]]; then
 else
   echo 'AUTOTALYS installation completed.'
 fi
+
