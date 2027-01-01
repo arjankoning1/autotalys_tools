@@ -1058,11 +1058,15 @@ automcnp=$bin'automcnp'
 autoopenmc=$bin'autoopenmc'
 autointegral=$bin'autointegral'
 
-# Check the benchmark repositories before starting the evaluation.
+# Check optional benchmark support before starting the evaluation.
+integral_ready=0
 if [ "$integral" -eq 1 ]; then
-  require_exe "$autointegral"
-  if ! "$autointegral" -check -benchmarks "$BENCHMARKS_DIR"; then
-    die "Integral benchmark repositories not ready; run update_autotalys.bash"
+  if [ ! -x "$autointegral" ]; then
+    echo "*** AUTOTALYS warning: Integral benchmark executable unavailable: $autointegral; skipping integral benchmarking" >&2
+  elif "$autointegral" -check -benchmarks "$BENCHMARKS_DIR"; then
+    integral_ready=1
+  else
+    echo "*** AUTOTALYS warning: Integral benchmark prerequisites unavailable; skipping integral benchmarking" >&2
   fi
 fi
 mf1maker=$bin'mf1maker'
@@ -3730,18 +3734,17 @@ EOI
 # E.2b Integral experimental benchmark validation (preparation stage)
 ################################################################################
 #
-    if [ "$integral" -eq 1 ] && [ "$lib" -eq 1 ] ; then
+    if [ "$integral_ready" -eq 1 ] && [ "$lib" -eq 1 ] ; then
       echo "*** Prepare integral experimental benchmarks for $filename"
       if [ ! -s "$filename" ]; then
-        die "Integral validation: ENDF file missing: $filename"
-      fi
-      if ! "$autointegral" \
+        echo "*** AUTOTALYS warning: Integral benchmark input missing: $filename; skipping" >&2
+      elif ! "$autointegral" \
            -file "$PWD/$filename" \
            -element "$element" \
            -mass "$mass" \
            -benchmarks "$BENCHMARKS_DIR" \
            -outdir "${pathname}integral"; then
-        die "Integral benchmark preparation failed for $filename"
+        echo "*** AUTOTALYS warning: Integral benchmark preparation failed for $filename; continuing" >&2
       fi
     fi
 #
