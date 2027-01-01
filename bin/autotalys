@@ -3723,7 +3723,9 @@ EOI
         -cache-dir "$openmc_cache"
         -temperature 293.6
         -radius 10
-        -density "${OPENMC_DENSITY:-7.874}"
+        if [[ -n "${OPENMC_DENSITY:-}" ]]; then
+            openmc_common_args+=(-density "$OPENMC_DENSITY")
+        fi
         -batches "${OPENMC_BATCHES:-20}"
         "${openmc_photon_args[@]}"
       )
