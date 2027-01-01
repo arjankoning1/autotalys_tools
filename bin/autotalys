@@ -481,7 +481,10 @@ if [ $# -eq 0 ] ; then
   echo
   echo "       -[no]integral "
   echo "                 Prepare open experimental benchmark validation [default: -nointegral]"
-  echo "                 Initial implementation: repository and evaluation provenance only"
+  echo "       -integral-baseline-library NAME"
+  echo "                 Fixed benchmark isotopes from NAME [default: endfb8.1]"
+  echo "       -integral-baseline-file NUCLIDE=ENDF"
+  echo "                 Override one fixed isotope; repeat for multiple isotopes"
   echo
   echo "       -[no]integralxs "
   echo "                 Calculation of integral effective cross sections [default: -nointegralxs]"
@@ -633,6 +636,8 @@ purr=0
 mcnp=0
 openmc=0
 integral=0
+integral_baseline_library=endfb8.1
+integral_baseline_files=()
 integralxs=0
 clean=0
 extension=
@@ -830,6 +835,8 @@ while [ $# -ge 1 ] ; do
     -noopenmc)  openmc=0;shift;;
     -integral)  integral=1;shift;;
     -nointegral)  integral=0;shift;;
+    -integral-baseline-library) need_value "$@"; integral_baseline_library=$2;shift 2;;
+    -integral-baseline-file) need_value "$@"; integral_baseline_files+=("$2");shift 2;;
     -integralxs)  integralxs=1;shift;;
     -nointegralxs)  integralxs=0;shift;;
     -clean)  clean=1;shift;;
@@ -3746,6 +3753,10 @@ EOI
 #
     if [ "$integral_ready" -eq 1 ] && [ "$lib" -eq 1 ] ; then
       echo "*** Prepare integral experimental benchmarks for $filename"
+      integral_baseline_args=(-baseline-library "$integral_baseline_library")
+      for baseline_file in "${integral_baseline_files[@]}"; do
+        integral_baseline_args+=(-baseline-file "$baseline_file")
+      done
       if [ ! -s "$filename" ]; then
         echo "*** AUTOTALYS warning: Integral benchmark input missing: $filename; skipping" >&2
       elif ! "$autointegral" \
@@ -3754,6 +3765,7 @@ EOI
            -mass "$mass" \
            -benchmarks "$BENCHMARKS_DIR" \
            -cache-dir "$integral_cache" \
+           "${integral_baseline_args[@]}" \
            -outdir "${pathname}integral"; then
         echo "*** AUTOTALYS warning: Integral benchmark preparation failed for $filename; continuing" >&2
       fi
