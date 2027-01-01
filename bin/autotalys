@@ -3905,7 +3905,7 @@ if [ $plot -eq 1 ] ; then
     pflags="print -calc ${nucpath}tables/ talys $uncflag $expflag subentry quality"
   fi
   require_exe "$plotall"
-  "$plotall" "$proj" "$element" "${mass}${isosym}" "$pflags" all
+  "$plotall" "$proj" "$element" "${mass}${isosym}" "$pflags" all > plots.log 2>&1
 #
 # Converting postscript files into one pdf document
 #
