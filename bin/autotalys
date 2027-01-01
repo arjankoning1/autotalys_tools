@@ -1258,6 +1258,16 @@ rm -f "${nucpath}"/no*
 #
 # Create directory for target nuclide
 #
+# Keep processed benchmark data outside the nuclide directory, which a full
+# rerun removes. Import an existing in-tree cache before that removal.
+integral_cache="${AUTOINTEGRAL_CACHE_DIR:-${startdir}/.autotalys_cache/integral}"
+if [ "$integral" -eq 1 ] && [ -d "${nucpath}lib/endf/integral/cache" ]; then
+  if ! mkdir -p "$integral_cache" ||
+     ! cp -R "${nucpath}lib/endf/integral/cache/." "$integral_cache/"; then
+    die "Could not preserve integral processing cache: $integral_cache"
+  fi
+fi
+#
 if [ -d $nucpath ] && [ $runtalys -eq 1 ] ; then
   rm -rf $nucpath
 fi
@@ -3743,6 +3753,7 @@ EOI
            -element "$element" \
            -mass "$mass" \
            -benchmarks "$BENCHMARKS_DIR" \
+           -cache-dir "$integral_cache" \
            -outdir "${pathname}integral"; then
         echo "*** AUTOTALYS warning: Integral benchmark preparation failed for $filename; continuing" >&2
       fi
